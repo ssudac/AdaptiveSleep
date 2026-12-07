@@ -193,6 +193,8 @@ fun SleepStageCard(
 @Composable
 fun VitalsCard(
     vitals: PhysiologicalState,
+    isSimulationMode: Boolean = false,
+    onRefreshRealData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val heartTransition = rememberInfiniteTransition(label = "HeartPulse")
@@ -217,81 +219,151 @@ fun VitalsCard(
         ),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B))
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Heart Rate Metric
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = "Heart Rate",
-                    tint = Color(0xFFEF4444),
-                    modifier = Modifier
-                        .size(32.dp)
-                        .scale(heartScale)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Heart Rate Metric
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "Heart Rate",
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .scale(heartScale)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = "${vitals.heartRateBpm}",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    color = Color(0xFFF8FAFC),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "BPM",
+                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF94A3B8))
+                            )
+                        }
+                        val deltaPrefix = if (vitals.deltaHr >= 0) "+${vitals.deltaHr}" else "${vitals.deltaHr}"
+                        Text(
+                            text = "Δ $deltaPrefix bpm vs rest (${vitals.baselineRestingHr})",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = if (vitals.deltaHr > 10) Color(0xFFFBBF24) else Color(0xFF64748B)
+                            )
+                        )
+                    }
+                }
+
+                // HRV RMSSD Metric
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "HRV (RMSSD)",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color(0xFF64748B),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = "${vitals.heartRateBpm}",
+                            text = String.format("%.0f", vitals.hrvRmssdMillis),
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                color = Color(0xFFF8FAFC),
+                                color = Color(0xFF38BDF8),
                                 fontWeight = FontWeight.Bold
                             )
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "BPM",
+                            text = "ms",
                             style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF94A3B8))
                         )
                     }
-                    val deltaPrefix = if (vitals.deltaHr >= 0) "+${vitals.deltaHr}" else "${vitals.deltaHr}"
+                    val autonomicText = when {
+                        vitals.hrvRmssdMillis >= 65.0 -> "Deep parasympathetic"
+                        vitals.hrvRmssdMillis >= 45.0 -> "Relaxed / Settling"
+                        else -> "Autonomic arousal"
+                    }
                     Text(
-                        text = "Δ $deltaPrefix bpm vs rest (${vitals.baselineRestingHr})",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (vitals.deltaHr > 10) Color(0xFFFBBF24) else Color(0xFF64748B)
-                        )
+                        text = autonomicText,
+                        style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF64748B))
                     )
                 }
             }
 
-            // HRV RMSSD Metric
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "HRV (RMSSD)",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = Color(0xFF64748B),
-                        fontWeight = FontWeight.SemiBold
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Real Data Verification Badge
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        when {
+                            vitals.hasRealDataRecord -> Color(0xFF064E3B).copy(alpha = 0.5f)
+                            isSimulationMode -> Color(0xFF581C87).copy(alpha = 0.5f)
+                            else -> Color(0xFF1E293B)
+                        }
                     )
-                )
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = String.format("%.0f", vitals.hrvRmssdMillis),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            color = Color(0xFF38BDF8),
-                            fontWeight = FontWeight.Bold
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val iconColor = when {
+                            vitals.hasRealDataRecord -> Color(0xFF34D399)
+                            isSimulationMode -> Color(0xFFC084FC)
+                            else -> Color(0xFFFBBF24)
+                        }
+                        Icon(
+                            imageVector = if (vitals.hasRealDataRecord) Icons.Default.Check else Icons.Default.Sensors,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(16.dp)
                         )
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "ms",
-                        style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF94A3B8))
-                    )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val statusText = when {
+                            vitals.hasRealDataRecord ->
+                                "Authentic Sync: ${vitals.dataSourceDescription} (${vitals.lastRecordTimeFormatted})"
+                            isSimulationMode ->
+                                "Simulation Mode: ${vitals.dataSourceDescription}"
+                            else ->
+                                "Health Connect: Waiting for watch sync records"
+                        }
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = iconColor,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp
+                            )
+                        )
+                    }
+
+                    if (!isSimulationMode) {
+                        Text(
+                            text = "Sync Now",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier
+                                .clickable { onRefreshRealData() }
+                                .padding(start = 8.dp)
+                        )
+                    }
                 }
-                val autonomicText = when {
-                    vitals.hrvRmssdMillis >= 65.0 -> "Deep parasympathetic"
-                    vitals.hrvRmssdMillis >= 45.0 -> "Relaxed / Settling"
-                    else -> "Autonomic arousal"
-                }
-                Text(
-                    text = autonomicText,
-                    style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF64748B))
-                )
             }
         }
     }
